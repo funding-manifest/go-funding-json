@@ -1,6 +1,7 @@
 package v1
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/floss-fund/go-funding-json/common"
@@ -110,4 +111,49 @@ func TestWellKnownURL(t *testing.T) {
 	f(m, URL{URL: "https://github.com/user/project/../../test"}, common.WellKnownRequired, false)
 	f(m, URL{URL: "https://github.com/user2/project"}, common.WellKnownRequired, false)
 	f(m, URL{URL: "https://github.com/user/project2"}, common.WellKnownRequired, false)
+}
+
+func TestValidateProjectLicenses(t *testing.T) {
+	u := URL{URL: "https://example.com"}
+	assert.NoError(t, parseURL("", &u))
+	s := &Schema{opt: &Opt{WellKnownURI: wURI}}
+	for _, tt := range []struct {
+		name     string
+		licenses []string
+		wantErr  bool
+	}{
+		{"single SPDX ID", []string{"spdx:MIT"}, false},
+		{"exception", []string{"spdx:LGPL-2.1-or-later WITH OCaml-LGPL-linking-exception"}, false},
+		{"compound expression", []string{"spdx:(MIT OR Apache-2.0) AND LGPL-2.1-or-later WITH OCaml-LGPL-linking-exception"}, false},
+		{"or later", []string{"spdx:GPL-2.0+"}, false},
+		{"license reference", []string{"spdx:LicenseRef-Custom"}, false},
+		{"custom text", []string{"My custom license"}, false},
+		{"unprefixed expression", []string{"LGPL-2.1-or-later WITH OCaml-LGPL-linking-exception"}, false},
+		{"six licenses", []string{"spdx:GPL-3.0-or-later", "spdx:LGPL-2.1-or-later", "spdx:LGPL-2.1-or-later WITH OCaml-LGPL-linking-exception", "spdx:MPL-2.0", "spdx:CC-BY-NC-4.0", "spdx:ISC"}, false},
+		{"maximum count", strings.Fields(strings.Repeat("spdx:MIT ", 20)), false},
+		{"too many licenses", strings.Fields(strings.Repeat("spdx:MIT ", 21)), true},
+		{"no licenses", nil, true},
+		{"maximum length", []string{strings.Repeat("x", 256)}, false},
+		{"too long", []string{strings.Repeat("x", 257)}, true},
+		{"too short", []string{"x"}, true},
+		{"unknown license", []string{"spdx:Not-A-License"}, true},
+		{"unknown exception", []string{"spdx:MIT WITH Not-An-Exception"}, true},
+		{"missing operand", []string{"spdx:MIT OR"}, true},
+		{"unbalanced parentheses", []string{"spdx:(MIT OR Apache-2.0"}, true},
+		{"empty expression", []string{"spdx:"}, true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			p := Project{
+				GUID: "test-project", Name: "Test", Description: "Test project",
+				WebpageURL: u, RepositoryURL: u, Tags: []string{"test"}, Licenses: tt.licenses,
+			}
+			got, err := s.ValidateProject(p, 0, u.URLobj)
+			if tt.wantErr {
+				assert.ErrorContains(t, err, "projects[test-project].licenses")
+			} else {
+				assert.NoError(t, err)
+				assert.Equal(t, tt.licenses, got.Licenses)
+			}
+		})
+	}
 }

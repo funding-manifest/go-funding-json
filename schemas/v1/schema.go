@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/floss-fund/go-funding-json/common"
+	"github.com/github/go-spdx/v2/spdxexp"
 	"golang.org/x/mod/semver"
 )
 
@@ -31,7 +32,7 @@ type Schema struct {
 }
 
 type Opt struct {
-	// Map of SPDX ID: License name.
+	// Deprecated: SPDX validation uses the license and exception lists bundled with go-spdx.
 	Licenses map[string]string
 
 	// Map of programming language names.
@@ -264,18 +265,18 @@ func (s *Schema) ValidateProject(o Project, n int, manifest *url.URL) (Project, 
 	}
 
 	// Licenses.
-	if err := common.InRange(fmt.Sprintf("projects[%s].licenses", o.GUID), len(o.Licenses), 1, 5); err != nil {
+	if err := common.InRange(fmt.Sprintf("projects[%s].licenses", o.GUID), len(o.Licenses), 1, 20); err != nil {
 		return o, err
 	}
 
 	licenseTag := fmt.Sprintf("projects[%s].licenses", o.GUID)
 	for _, l := range o.Licenses {
-		if err := common.InRange(licenseTag, len(l), 2, 64); err != nil {
+		if err := common.InRange(licenseTag, len(l), 2, 256); err != nil {
 			return o, err
 		}
 		if strings.HasPrefix(l, "spdx:") {
-			if err := common.InMap(licenseTag, "spdx license list", strings.TrimPrefix(l, "spdx:"), s.opt.Licenses); err != nil {
-				return o, err
+			if valid, _ := spdxexp.ValidateLicenses([]string{strings.TrimPrefix(l, "spdx:")}); !valid {
+				return o, fmt.Errorf("`%s` contains an invalid SPDX expression: %s", licenseTag, l)
 			}
 		}
 	}

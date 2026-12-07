@@ -1,9 +1,10 @@
 module github.com/floss-fund/go-funding-json
 
-go 1.22.5
+go 1.24
 
 require (
 	github.com/alecthomas/assert/v2 v2.11.0
+	github.com/github/go-spdx/v2 v2.8.0
 	github.com/stretchr/testify v1.9.0
 	github.com/zerodha/easyjson v1.0.0
 	golang.org/x/mod v0.20.0
